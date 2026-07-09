@@ -1,0 +1,6 @@
+pydantic>=2
+pandas
+httpx
+psycopg[binary]>=3
+python-dotenv
+supabase
