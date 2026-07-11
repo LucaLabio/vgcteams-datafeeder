@@ -23,6 +23,7 @@ class Configurations:
         self.TEAMS_TABLE = self._load_identifier("TEAMS_TABLE", "vgcteams")
         self.BLACKLIST_TABLE = self._load_identifier("BLACKLIST_TABLE", "blacklist")
         self.LOGS_BUCKET = self._load_bucket_name("LOGS_BUCKET", "logs")
+        self.LOGS_PREFIX = self._load_storage_prefix("LOGS_PREFIX", "data_feeder")
         self.LOCAL_LOG_DIR = os.environ.get("LOCAL_LOG_DIR", "logs").strip() or "logs"
         self._validate_log_level()
 
@@ -61,4 +62,10 @@ class Configurations:
         value = os.environ.get(key, default).strip() or default
         if not _BUCKET_NAME_PATTERN.fullmatch(value):
             raise ValueError(f"{key} must be a valid storage bucket name")
+        return value
+
+    def _load_storage_prefix(self, key: str, default: str) -> str:
+        value = os.environ.get(key, default).strip().strip("/") or default
+        if ".." in value.split("/"):
+            raise ValueError(f"{key} must not contain parent path segments")
         return value

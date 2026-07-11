@@ -39,7 +39,12 @@ class AppLogger:
         self._log_file_path: Optional[Path] = None
         self._configured = False
 
-    def configure(self, level: str, log_dir: Optional[Path] = None) -> Path:
+    def configure(
+        self,
+        level: str,
+        log_dir: Optional[Path] = None,
+        source_slug: Optional[str] = None,
+    ) -> Path:
         normalized = level.strip().lower()
         if normalized not in _LEVEL_MAP:
             valid = ", ".join(sorted(_LEVEL_MAP))
@@ -56,7 +61,10 @@ class AppLogger:
         target_dir = log_dir or Path("logs")
         target_dir.mkdir(parents=True, exist_ok=True)
         run_id = datetime.now(tz=_UTC_MINUS_3).strftime("%Y%m%d_%H%M%S")
-        self._log_file_path = target_dir / f"run_{run_id}.log"
+        if source_slug:
+            self._log_file_path = target_dir / f"run_{source_slug}_{run_id}.log"
+        else:
+            self._log_file_path = target_dir / f"run_{run_id}.log"
 
         file_handler = logging.FileHandler(self._log_file_path, encoding="utf-8")
         file_handler.setFormatter(formatter)
@@ -93,5 +101,9 @@ class AppLogger:
 get_logger = AppLogger()
 
 
-def configure_logger(level: str, log_dir: Optional[Path] = None) -> Path:
-    return get_logger.configure(level=level, log_dir=log_dir)
+def configure_logger(
+    level: str,
+    log_dir: Optional[Path] = None,
+    source_slug: Optional[str] = None,
+) -> Path:
+    return get_logger.configure(level=level, log_dir=log_dir, source_slug=source_slug)

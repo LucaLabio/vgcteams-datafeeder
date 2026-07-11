@@ -2,14 +2,14 @@
 
 ## Intention
 
-This project syncs new competitive Pokémon VGC team rows from the public [VGCPastes Google Sheet](https://docs.google.com/spreadsheets/d/1axlwmzPA49rYkqXh7zHvAtSP-TKbM0ijGYBPRflLSWw/edit) into `vgcteams` on Supabase. It skips tabs listed in `blacklist`, ignores teams whose `id` already exists, sanitizes and validates each row, then inserts only new records. Run logs are uploaded to the Supabase Storage bucket `logs` after every execution.
+This project syncs new competitive Pokémon VGC team rows from the public [VGCPastes Google Sheet](https://docs.google.com/spreadsheets/d/1axlwmzPA49rYkqXh7zHvAtSP-TKbM0ijGYBPRflLSWw/edit) into `vgcteams` on Supabase. Each sheet tab is handled by a dedicated source script under `sources/` with a pinned column layout. The orchestrator (`main.py`) runs all sources sequentially, or a single source via `--source`. Run logs are uploaded to `logs/data_feeder/` in Supabase Storage after every execution.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  blacklist[(public.blacklist)] --> runner[main.py]
-  sheetMeta[sheet_discovery] --> runner
+  registry[feeder/registry] --> runner[main.py]
+  sources[sources/*.py] --> runner
   runner --> fetch[gviz_CSV_fetch]
   fetch --> clean[clean_and_trim]
   clean --> map[sheet_to_team_mapper]
@@ -19,7 +19,7 @@ flowchart LR
   dedupe --> db[Postgres_insert]
   db --> supabase[(public.vgcteams)]
   runner --> logUpload[log_storage]
-  logUpload --> logsBucket[(Storage_logs)]
+  logUpload --> logsBucket[(Storage_logs/data_feeder)]
 ```
 
 
@@ -28,14 +28,18 @@ flowchart LR
 
 ## Low-level module guide
 
-- `main.py` — CLI entrypoint; orchestrates the pipeline, handles `--dry-run`, `--verbose`, `--sheet`, and uploads logs in a `finally` block.
+- `main.py` — CLI orchestrator; runs all registered sources or one via `--source`, handles `--dry-run` and `--verbose`.
+- `feeder/runner.py` — shared pipeline for a single `DataSource`: fetch tab, map rows, resolve pokemon/items, insert.
+- `feeder/registry.py` — ordered list of all `DataSource` definitions.
+- `feeder/types.py` — `DataSource` dataclass (`slug`, `tab_name`, `layout`).
+- `sources/*.py` — one entry script per sheet tab; each defines a `SOURCE` with pinned layout and is runnable standalone.
 - `config.py` — `Configurations` class; loads `.env`, validates settings, exposes uppercase attributes. Sole module allowed to read environment variables.
 - `utils/logger.py` — shared `get_logger` singleton; UTC−3 timestamps, level filtering, stdout + local file output.
-- `services/sheets.py` — discovers sheet tabs from spreadsheet HTML captions, filters blacklist, downloads CSV via Google gviz export by sheet name.
+- `services/sheets.py` — downloads CSV via Google gviz export by sheet name.
 - `services/sanitizer.py` — drops first 2 fluff rows, normalizes headers, preserves columns AL–AQ, trims empty columns elsewhere.
 - `services/pokepaste.py` — resolves pokemon/items from sheet columns or pokepaste fallback; applies mega-stone naming rules on pokepaste path.
-- `services/database.py` — reads blacklist and existing IDs; bulk-inserts validated teams via psycopg.
-- `services/log_storage.py` — uploads the local run log file to Supabase Storage bucket `logs`.
+- `services/database.py` — reads existing IDs; bulk-inserts validated teams via psycopg.
+- `services/log_storage.py` — uploads the local run log file to Supabase Storage at `{LOGS_BUCKET}/{LOGS_PREFIX}/`.
 - `models/team.py` — `SheetTeamRow` and `VgcTeam` Pydantic models with sanitization validators.
 - `mappers/sheet_columns.py` — maps spreadsheet headers to domain fields; supports both legacy and Champions sheet layouts.
 
@@ -45,17 +49,17 @@ flowchart LR
 
 1. Load configuration from `.env` via `Configurations`.
 2. Configure logger using `LEVEL` (or `--verbose` override to `debug`).
-3. Fetch blacklisted tab names and existing team IDs from Postgres.
-4. Discover all spreadsheet tabs from HTML tab captions; exclude blacklisted tabs.
-5. For each allowed tab, download CSV via gviz (`?tqx=out:csv&sheet={name}`).
+3. For each registered `DataSource` (or the one selected by `--source`):
+4. Fetch existing team IDs from Postgres.
+5. Download CSV for the source's tab via gviz (`?tqx=out:csv&sheet={name}`).
 6. Clean rows: skip first 2 fluff rows, promote row 3 as headers.
-7. Map each row to `SheetTeamRow`; skip rows without a valid team ID.
+7. Map each row to `SheetTeamRow` using the source's pinned layout; skip rows without a valid team ID.
 8. Skip rows whose `id` already exists in the database.
-9. Resolve six pokemon names from columns AL–AQ (or Champions positional columns 23–28); fall back to pokepaste if needed.
-10. Resolve items from Champions item columns or pokepaste; default missing items to `None`.
+9. Resolve six pokemon names from positional columns; fall back to pokepaste if needed.
+10. Resolve items from positional columns or pokepaste; default missing items to `None`.
 11. Validate as `VgcTeam`; skip invalid or incomplete rows.
 12. Insert new teams in a transaction (unless `--dry-run`).
-13. Upload the run log file to Supabase Storage.
+13. Upload the run log file to Supabase Storage at `logs/data_feeder/`.
 
 
 
@@ -198,4 +202,3 @@ vgcteams-datafeeder/
   mappers/
     sheet_columns.py
 ```
-

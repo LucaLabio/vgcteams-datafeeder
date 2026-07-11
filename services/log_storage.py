@@ -19,7 +19,7 @@ def upload_run_log(log_file_path: Path) -> None:
     if not log_file_path.exists():
         get_logger.warn(f"Log file not found for upload: {log_file_path}")
         return
-    object_name = f"{log_file_path.name}"
+    object_name = f"{_CONFIGS.LOGS_PREFIX}/{log_file_path.name}"
     file_bytes = log_file_path.read_bytes()
     client = _build_storage_client()
     client.storage.from_(_CONFIGS.LOGS_BUCKET).upload(
@@ -28,5 +28,5 @@ def upload_run_log(log_file_path: Path) -> None:
         file_options={"content-type": "text/plain", "upsert": "true"},
     )
     get_logger.info(
-        f"Uploaded run log to bucket '{_CONFIGS.LOGS_BUCKET}/{object_name}'"
+        f"Uploaded run log to '{_CONFIGS.LOGS_BUCKET}/{object_name}'"
     )

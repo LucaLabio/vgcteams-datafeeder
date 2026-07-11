@@ -57,16 +57,16 @@ class TeamIdSheetLayout:
 
 LAYOUT_CHAMPIONS_MB = TeamIdSheetLayout(
     player_index=2,
-    ingame_index=21,
-    pokemon_start=22,
-    pokepaste_index=10,
-    evs_index=13,
-    replica_code_index=14,
-    replica_status_index=11,
-    date_index=15,
-    event_index=16,
-    rank_index=17,
-    source_index=18,
+    ingame_index=22,
+    pokemon_start=23,
+    pokepaste_index=11,
+    evs_index=12,
+    replica_code_index=15,
+    replica_status_index=14,
+    date_index=16,
+    event_index=17,
+    rank_index=18,
+    source_index=19,
 )
 
 LAYOUT_CHAMPIONS_MA = TeamIdSheetLayout(
@@ -329,38 +329,43 @@ def _map_team_id_layout_row(
     row: list[Any],
     headers: list[str],
     id_text: str,
+    layout: TeamIdSheetLayout | None = None,
 ) -> SheetTeamRow:
-    layout = detect_team_id_layout(row, headers)
+    resolved_layout = layout or detect_team_id_layout(row, headers)
     header_index = build_header_index(headers)
 
-    pokepaste = parse_optional_text(get_cell(row, layout.pokepaste_index))
+    pokepaste = parse_optional_text(get_cell(row, resolved_layout.pokepaste_index))
     if pokepaste is None or not _looks_like_pokepaste(pokepaste):
         pokepaste = find_pokepaste_url(row)
 
-    replica_code = resolve_replica_code(row, header_index, id_text, layout)
+    replica_code = resolve_replica_code(row, header_index, id_text, resolved_layout)
 
     return SheetTeamRow(
         id=id_text,
         description=parse_optional_text(get_cell(row, 1)),
-        player_name=parse_optional_text(get_cell(row, layout.player_index)),
-        ingame_name=parse_optional_text(get_cell(row, layout.ingame_index)),
+        player_name=parse_optional_text(get_cell(row, resolved_layout.player_index)),
+        ingame_name=parse_optional_text(get_cell(row, resolved_layout.ingame_index)),
         pokepaste=pokepaste,
         replica_code=replica_code,
         replica_status=resolve_replica_status(
-            get_cell(row, layout.replica_status_index),
+            get_cell(row, resolved_layout.replica_status_index),
             replica_code,
         ),
-        date_shared=parse_date_value(get_cell(row, layout.date_index)),
-        event=parse_optional_text(get_cell(row, layout.event_index)),
-        evs=parse_bool(get_cell(row, layout.evs_index)),
-        rank=parse_optional_text(get_cell(row, layout.rank_index)),
-        source_url=resolve_source_url(row, header_index, headers, layout),
-        pokemon_names=extract_pokemon_from_columns(row, headers, layout, id_text),
-        item_names=extract_items_from_columns(row, layout, id_text),
+        date_shared=parse_date_value(get_cell(row, resolved_layout.date_index)),
+        event=parse_optional_text(get_cell(row, resolved_layout.event_index)),
+        evs=parse_bool(get_cell(row, resolved_layout.evs_index)),
+        rank=parse_optional_text(get_cell(row, resolved_layout.rank_index)),
+        source_url=resolve_source_url(row, header_index, headers, resolved_layout),
+        pokemon_names=extract_pokemon_from_columns(row, headers, resolved_layout, id_text),
+        item_names=extract_items_from_columns(row, resolved_layout, id_text),
     )
 
 
-def map_row_to_sheet_team(row: list[Any], headers: list[str]) -> Optional[SheetTeamRow]:
+def map_row_to_sheet_team(
+    row: list[Any],
+    headers: list[str],
+    layout: TeamIdSheetLayout | None = None,
+) -> Optional[SheetTeamRow]:
     header_index = build_header_index(headers)
     team_id_layout = is_champions_layout(headers)
 
@@ -372,7 +377,7 @@ def map_row_to_sheet_team(row: list[Any], headers: list[str]) -> Optional[SheetT
         return None
 
     if team_id_layout:
-        return _map_team_id_layout_row(row, headers, id_text)
+        return _map_team_id_layout_row(row, headers, id_text, layout)
 
     legacy_replica_code = resolve_replica_code(row, header_index, id_text)
     return SheetTeamRow(
