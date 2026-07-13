@@ -6,6 +6,9 @@ import httpx
 from utils.logger import get_logger
 
 _MEGA_STONE_PATTERN = re.compile(r"ite$", re.IGNORECASE)
+_DUAL_MEGA_STONE_PATTERN = re.compile(r"^(.+?)ite\s+([XYZxyz])$")
+_SINGLE_MEGA_STONE_PATTERN = re.compile(r"^(.+?)ite$", re.IGNORECASE)
+_DUAL_MEGA_SPECIES_PATTERN = re.compile(r"-mega-[xyz]$", re.IGNORECASE)
 _SPECIES_ITEM_PATTERN = re.compile(r"^(.+?)\s*@\s*(.+)$")
 _SHOWDOWN_HEADER_PATTERN = re.compile(
     r"^(Ability|Level|EVs|Tera Type|IVs|Shiny|Happiness|Language|"
@@ -24,25 +27,41 @@ def _title_case_species(name: str) -> str:
     return cleaned[:1].upper() + cleaned[1:]
 
 
-def _format_mega_name(species: str) -> str:
-    base = species.split("-")[0].strip()
-    titled_base = _title_case_species(base)
-    return f"{titled_base}-Mega"
-
-
 def _is_mega_item(item: str) -> bool:
-    return bool(_MEGA_STONE_PATTERN.search(item.strip()))
+    cleaned = item.strip()
+    if not cleaned:
+        return False
+    if _DUAL_MEGA_STONE_PATTERN.match(cleaned):
+        return True
+    return bool(_MEGA_STONE_PATTERN.search(cleaned))
+
+
+def _mega_form_from_item(item: str, species: str) -> str:
+    cleaned_item = item.strip()
+    species_base = _title_case_species(species.split("-")[0].strip())
+
+    dual_match = _DUAL_MEGA_STONE_PATTERN.match(cleaned_item)
+    if dual_match:
+        suffix = dual_match.group(2).upper()
+        return f"{species_base}-Mega-{suffix}"
+
+    if _SINGLE_MEGA_STONE_PATTERN.match(cleaned_item):
+        return f"{species_base}-Mega"
+
+    return f"{species_base}-Mega"
 
 
 def _normalize_species(species: str, item: str, from_pokepaste: bool) -> str:
     species = species.strip()
     if not species:
         return species
+    if _DUAL_MEGA_SPECIES_PATTERN.search(species):
+        return _title_case_species(species)
+    if from_pokepaste and _is_mega_item(item):
+        return _mega_form_from_item(item, species)
     if species.lower().endswith("-mega"):
         base = species.rsplit("-", 1)[0]
         return f"{_title_case_species(base)}-Mega"
-    if from_pokepaste and _is_mega_item(item):
-        return _format_mega_name(species)
     return _title_case_species(species)
 
 
